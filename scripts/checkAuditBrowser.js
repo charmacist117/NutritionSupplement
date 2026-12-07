@@ -46,7 +46,7 @@ await once(server, "listening");
 const browser = await puppeteer.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
 const root = `http://127.0.0.1:${server.address().port}`;
 try {
-  for (const mode of ["load-failure", "save-pending", "missing-period", "order-conflict"]) {
+  for (const mode of ["navigation", "load-failure", "save-pending", "missing-period", "order-conflict"]) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
@@ -87,7 +87,26 @@ try {
     await page.locator("#admin-password").fill(process.env.ADMIN_PASSWORD);
     await page.click("#admin-login");
     await page.waitForFunction(() => document.querySelector("#admin-login-form").hidden);
-    if (mode === "missing-period") {
+    if (mode === "navigation") {
+      const waitForView = (tab, month) => page.waitForFunction((tab, month) =>
+        document.querySelector("[data-tab-view].active")?.dataset.tabView === tab &&
+        document.querySelector("#report-title").textContent.includes(month), {}, tab, month);
+      await waitForView("reports", "2026-10");
+      await page.click('.month-button[data-report-key="2026-09"]');
+      await waitForView("reports", "2026-09");
+      await page.click('[data-tab="mapping"]');
+      await page.click('[data-tab="mapping"]');
+      await page.goBack();
+      await waitForView("reports", "2026-09");
+      await page.goBack();
+      await waitForView("reports", "2026-10");
+      await page.goForward();
+      await waitForView("reports", "2026-09");
+      await page.goForward();
+      await waitForView("mapping", "2026-09");
+      await page.reload();
+      await waitForView("mapping", "2026-09");
+    } else if (mode === "missing-period") {
       await page.click('#executive-baseline-periods input[data-report-key="2026-08"]');
       await page.click("#executive-pdf-download");
       await page.waitForFunction(() => document.querySelector("#executive-report-status").textContent.includes("불러오지 못했습니다"));

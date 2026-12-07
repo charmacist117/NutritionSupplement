@@ -225,10 +225,6 @@ setPreviousMonthDates();
 updateProductFoodCategory();
 updateComparisonModeButtons();
 
-for (const button of tabButtons) {
-  button.addEventListener("click", () => setActiveTab(button.dataset.tab));
-}
-
 previousMonthButton.addEventListener("click", () => {
   setPreviousMonthDates();
   statusText.textContent = "직전월 기간으로 설정했습니다.";
@@ -463,7 +459,9 @@ collectForm.addEventListener("submit", async (event) => {
       ? `${report.startDate} ~ ${report.endDate} 수집 및 저장이 완료되었습니다.`
       : `${report.startDate} ~ ${report.endDate} 수집이 완료되었습니다. 리포트 저장은 별도로 필요합니다.`;
     await loadMonths(report.month);
+    reportCache.set(report.month, report);
     renderReport(report);
+    writeDashboardLocation(activeTab(), selectedMonth);
     if (!monthList.querySelector(".month-button")) {
       statusText.textContent = `${report.startDate} ~ ${report.endDate} 수집이 완료되었습니다. Blob 저장소가 없으면 새로고침 후에는 사라질 수 있습니다.`;
     }
@@ -497,7 +495,15 @@ adminLogoutButton.addEventListener("click", async () => {
 await loadAdminSession();
 await loadHealth();
 await loadCategoryMappings();
-await loadMonths();
+await loadMonths(new URLSearchParams(location.search).get("report"));
+window.addEventListener("popstate", restoreDashboardLocation);
+for (const button of tabButtons) {
+  button.addEventListener("click", () => {
+    writeDashboardLocation(button.dataset.tab, selectedMonth);
+    void setActiveTab(button.dataset.tab);
+  });
+}
+await restoreDashboardLocation();
 
 async function loadAdminSession() {
   try {
@@ -672,7 +678,10 @@ function renderMonthList() {
     button.className = "month-button";
     button.draggable = true;
     button.title = "드래그해서 저장 자료 순서 변경";
-    button.addEventListener("click", () => loadReport(month));
+    button.addEventListener("click", () => {
+      writeDashboardLocation("reports", month);
+      void loadReport(month);
+    });
     button.addEventListener("dragstart", (event) => handleReportDragStart(event, month, item));
     button.addEventListener("dragend", handleReportDragEnd);
 
@@ -689,6 +698,31 @@ function renderMonthList() {
   }
 
   updateMonthSelection();
+}
+
+function writeDashboardLocation(tab, month, replace = false) {
+  const url = new URL(location.href);
+  if (tab === "reports") url.searchParams.delete("tab");
+  else url.searchParams.set("tab", tab);
+  if (month) url.searchParams.set("report", month);
+  else url.searchParams.delete("report");
+  if (url.href === location.href) return;
+  if (replace) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
+}
+
+async function restoreDashboardLocation() {
+  const params = new URLSearchParams(location.search);
+  const requestedTab = params.get("tab");
+  const tab = tabButtons.some((button) => button.dataset.tab === requestedTab) ? requestedTab : "reports";
+  const requestedReport = params.get("report");
+  const month = reportKeys.includes(requestedReport) || reportCache.has(requestedReport)
+    ? requestedReport : reportKeys[0] || null;
+  writeDashboardLocation(tab, month, true);
+  await Promise.all([
+    tab !== activeTab() && setActiveTab(tab),
+    month && month !== selectedMonth && loadReport(month)
+  ]);
 }
 
 async function setActiveTab(tab) {
@@ -911,8 +945,10 @@ async function loadReport(month) {
   updateMonthSelection();
 
   const report = await fetchReport(month);
+  if (selectedMonth !== month) return;
 
   if (!report) {
+    clearReportView();
     statusText.textContent = "자료를 불러오지 못했습니다.";
     return;
   }
@@ -1012,6 +1048,7 @@ async function deleteReport(month) {
     if (currentReport?.month === month) clearReportView();
 
     await loadMonths(nextMonth);
+    writeDashboardLocation(activeTab(), selectedMonth, true);
     if (activeTab() === "mapping") await renderMappingSheet({ refreshReports: true });
     if (activeTab() === "category-status") await renderCategoryStatusSheet({ refreshReports: true });
     if (activeTab() === "comparison") await renderComparisonSheet({ refreshReports: true });
