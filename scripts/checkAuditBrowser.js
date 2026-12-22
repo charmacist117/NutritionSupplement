@@ -46,7 +46,7 @@ await once(server, "listening");
 const browser = await puppeteer.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
 const root = `http://127.0.0.1:${server.address().port}`;
 try {
-  for (const mode of ["navigation", "load-failure", "save-pending", "missing-period", "order-conflict"]) {
+  for (const mode of ["category-score", "navigation", "load-failure", "save-pending", "missing-period", "order-conflict"]) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
@@ -77,8 +77,15 @@ try {
       if (url.pathname === "/api/monthly-report") {
         const month = url.searchParams.get("month");
         if (mode === "missing-period" && month === "2026-08") return json({ error: "unavailable" }, 503);
+        const rows = [{ keyword: "검증키워드", rank: 1, dailyAverageRatio: 1 }];
+        if (mode === "category-score") {
+          rows.push(
+            { keyword: "마그네슘", rank: 2, dailyAverageRatio: 0.7 },
+            { keyword: "마그네슘추천", rank: 3, dailyAverageRatio: month === "2026-10" ? 0.6 : 0.2 }
+          );
+        }
         return json({ month, startDate: month + "-01", endDate: month + (month === "2026-09" ? "-30" : "-31"),
-          count: 1, rows: [{ keyword: "검증키워드", rank: 1, dailyAverageRatio: 1 }] });
+          count: rows.length, rows });
       }
       if (url.pathname === "/api/executive-report") { pdfCalls++; return json({ error: "unexpected request" }, 400); }
       return request.continue();
@@ -87,7 +94,15 @@ try {
     await page.locator("#admin-password").fill(process.env.ADMIN_PASSWORD);
     await page.click("#admin-login");
     await page.waitForFunction(() => document.querySelector("#admin-login-form").hidden);
-    if (mode === "navigation") {
+    if (mode === "category-score") {
+      await page.click('[data-tab="category-status"]');
+      await page.waitForSelector("#category-rank-chart circle");
+      const marks = () => page.$$eval("#category-rank-chart circle", (nodes) => nodes.map((node) => node.dataset.rankDetail));
+      assert.ok((await marks()).some((label) => /마그네슘\n2026-09[^\n]*\n2위 · 합산 점수/.test(label)));
+      assert.ok((await marks()).some((label) => /마그네슘\n2026-10[^\n]*\n1위 · 합산 점수 1\.3/.test(label)));
+      await page.select("#category-rank-mode", "keyword");
+      assert.ok((await marks()).some((label) => label.startsWith("마그네슘 (카테고리 최고)") && label.endsWith("2위")));
+    } else if (mode === "navigation") {
       const waitForView = (tab, month) => page.waitForFunction((tab, month) =>
         document.querySelector("[data-tab-view].active")?.dataset.tabView === tab &&
         document.querySelector("#report-title").textContent.includes(month), {}, tab, month);

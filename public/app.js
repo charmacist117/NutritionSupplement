@@ -56,6 +56,8 @@ const statusSeriesOptions = document.querySelector("#status-series-options");
 const statusSeriesAddButton = document.querySelector("#status-series-add");
 const statusSeriesList = document.querySelector("#status-series-list");
 const categoryRankChart = document.querySelector("#category-rank-chart");
+const categoryRankMode = document.querySelector("#category-rank-mode");
+const categoryRankMethod = document.querySelector("#category-rank-method");
 const categoryRankTooltip = document.querySelector("#category-rank-tooltip");
 const categoryRankLegend = document.querySelector("#category-rank-legend");
 const categoryListCount = document.querySelector("#category-list-count");
@@ -314,6 +316,11 @@ categoryStatusCustomForm.addEventListener("submit", (event) => {
   renderCategoryStatusSheet();
 });
 categoryRankChart.addEventListener("pointerover", showCategoryRankTooltip);
+categoryRankMode.addEventListener("change", () => {
+  updateStatusSeriesOptions();
+  renderSelectedTrendSeries();
+  renderCategoryRankChart();
+});
 categoryRankChart.addEventListener("focusin", showCategoryRankTooltip);
 categoryRankChart.addEventListener("click", showCategoryRankTooltip);
 categoryRankChart.addEventListener("pointerout", hideCategoryRankTooltip);
@@ -2032,6 +2039,18 @@ function buildCategoryStatusRows(reports) {
   const categories = [...productCategories];
   if (keywords.some((row) => row.categories.includes("미지정"))) categories.push("미지정");
 
+  const scoreRanks = reports.map((report) => {
+    if (report.sourceMonthCount > 1) return new Map();
+    const ranked = [...scoreByProductGroup(report.rows)]
+      .map(([category, score]) => [category, roundScore(score)])
+      .filter(([category, score]) => category !== "총합계" && score > 0)
+      .sort((a, b) => b[1] - a[1]);
+    let rank = 0;
+    return new Map(ranked.map(([category, score], index) => {
+      if (score !== ranked[index - 1]?.[1]) rank = index + 1;
+      return [category, { score, rank }];
+    }));
+  });
   return categories.map((category) => {
     const categoryKeywords = keywords
       .filter((row) => row.categories.includes(category))
@@ -2042,6 +2061,8 @@ function buildCategoryStatusRows(reports) {
         .filter(Number.isFinite)
         .sort((a, b) => a - b);
       return {
+        score: scoreRanks[reportIndex].get(category)?.score ?? null,
+        scoreRank: scoreRanks[reportIndex].get(category)?.rank ?? null,
         bestRank: ranks[0] || null,
         top100Count: ranks.filter((rank) => rank <= 100).length,
         top500Count: ranks.length
@@ -2165,6 +2186,9 @@ function assignmentBadgeHtml(type) {
 }
 
 function updateStatusSeriesOptions() {
+  const scoreMode = categoryRankMode.value === "score";
+  statusSeriesType.options[1].disabled = scoreMode;
+  if (scoreMode) statusSeriesType.value = "category";
   const type = statusSeriesType.value;
   const values = type === "category"
     ? categoryStatusRows.map((row) => row.category)
@@ -2178,7 +2202,10 @@ function ensureDefaultTrendSeries() {
   if (!selectedTrendSeries.length) {
     selectedTrendSeries = categoryStatusRows
       .filter((row) => row.keywords.length)
-      .sort((a, b) => Number(a.points.at(-1)?.bestRank || 9999) - Number(b.points.at(-1)?.bestRank || 9999))
+      .sort((a, b) => {
+        const field = categoryRankMode.value === "score" ? "scoreRank" : "bestRank";
+        return (a.points.at(-1)?.[field] ?? Infinity) - (b.points.at(-1)?.[field] ?? Infinity);
+      })
       .slice(0, 5)
       .map((row) => ({ type: "category", value: row.category }));
   }
@@ -2236,7 +2263,9 @@ function renderSelectedTrendSeries() {
     const item = document.createElement("span");
     item.className = "selected-series-item";
     const label = document.createElement("span");
-    label.textContent = `${series.type === "category" ? "카테고리" : "키워드"} · ${series.value}`;
+    const kind = series.type === "category" ? "카테고리"
+      : categoryRankMode.value === "score" ? "키워드 (검색 순위 보기)" : "키워드";
+    label.textContent = `${kind} · ${series.value}`;
     const remove = document.createElement("button");
     remove.type = "button";
     remove.textContent = "×";
@@ -2260,12 +2289,23 @@ function trendSeriesPoints(series) {
 function renderCategoryRankChart() {
   hideCategoryRankTooltip();
   const reports = categoryStatusReports;
-  const series = selectedTrendSeries.map((item) => ({ ...item, points: trendSeriesPoints(item) }));
+  const scoreMode = categoryRankMode.value === "score";
+  categoryRankMethod.textContent = scoreMode
+    ? "기간별 상대 점수를 카테고리 안에서 합산한 순위입니다. 복수 매칭은 각 카테고리에 반영하며, 기간 간에는 순위 이동을 비교합니다."
+    : "카테고리는 소속 키워드의 최고 검색 순위를 선으로, 개별 키워드는 막대로 표시합니다.";
+  const series = selectedTrendSeries
+    .filter((item) => !scoreMode || item.type === "category")
+    .map((item) => {
+      if (!scoreMode) return { ...item, points: trendSeriesPoints(item) };
+      const points = categoryStatusRows.find((row) => row.category === item.value)?.points || [];
+      return { ...item, points: points.map((point) => point.scoreRank), scores: points.map((point) => point.score) };
+    });
   const observed = series.flatMap((item) => item.points).filter(Number.isFinite);
   if (!reports.length || !observed.length) {
     categoryRankChart.setAttribute("viewBox", "0 0 480 96");
     categoryRankChart.style.removeProperty("min-width");
     const message = !reports.length ? "조회 기간의 자료가 없습니다."
+      : scoreMode && reports[0].sourceMonthCount > 1 ? "합산 점수는 월별·직접 선택 자료에서 볼 수 있습니다."
       : series.length ? "선택한 기간에 표시할 순위가 없습니다."
       : "표시할 카테고리나 키워드를 추가해주세요.";
     categoryRankChart.innerHTML = `<text x="24" y="48" class="chart-empty">${message}</text>`;
@@ -2280,7 +2320,7 @@ function renderCategoryRankChart() {
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
   const maxObserved = Math.max(50, ...observed);
-  const maxRank = Math.min(500, Math.ceil(maxObserved / 50) * 50);
+  const maxRank = scoreMode ? Math.max(5, ...observed) : Math.min(500, Math.ceil(maxObserved / 50) * 50);
   const slotWidth = chartWidth / reports.length;
   const x = (index) => padding.left + slotWidth * (index + 0.5);
   const y = (rank) => padding.top + chartHeight * (Number(rank) - 1) / Math.max(1, maxRank - 1);
@@ -2288,7 +2328,9 @@ function renderCategoryRankChart() {
   const keywords = series.filter((item) => item.type === "keyword");
   const barWidth = Math.min(28, slotWidth * 0.7 / Math.max(1, keywords.length));
   const seriesColor = (item) => colors[series.indexOf(item) % colors.length];
-  const rankLabel = (item, index, rank) => `${item.value}${item.type === "category" ? " (카테고리 최고)" : ""}\n${periodLabel(reports[index])}\n${rank}위`;
+  const rankLabel = (item, index, rank) => scoreMode
+    ? `${item.value}\n${periodLabel(reports[index])}\n${rank}위 · 합산 점수 ${formatScore(item.scores[index])}`
+    : `${item.value}${item.type === "category" ? " (카테고리 최고)" : ""}\n${periodLabel(reports[index])}\n${rank}위`;
 
   categoryRankChart.setAttribute("viewBox", `0 0 ${width} ${height}`);
   categoryRankChart.style.minWidth = `${width}px`;
@@ -2316,7 +2358,7 @@ function renderCategoryRankChart() {
   categoryRankLegend.innerHTML = series.map((item, index) => `
     <div class="rank-legend-item">
       <span class="rank-legend-swatch" style="background:${colors[index % colors.length]}"></span>
-      <span><strong>${escapeHtml(item.value)}</strong><small>${item.type === "category" ? "카테고리 최고 순위" : "개별 키워드 순위"}</small></span>
+      <span><strong>${escapeHtml(item.value)}</strong><small>${scoreMode ? "합산 점수 순위" : item.type === "category" ? "카테고리 최고 순위" : "개별 키워드 순위"}</small></span>
     </div>
   `).join("");
 }

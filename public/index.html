@@ -250,8 +250,14 @@
           <div class="section-heading">
             <div>
               <h2>선택 항목 순위 추이</h2>
-              <p>X축은 조회 기간, Y축은 검색 순위입니다. 카테고리는 최고 순위를 선으로, 키워드는 개별 순위를 막대로 표시합니다.</p>
+              <p id="category-rank-method">기간 안에서 카테고리별 키워드 점수를 합산해 순위를 매깁니다. 복수 매칭은 각 카테고리에 반영합니다.</p>
             </div>
+            <label>순위 기준
+              <select id="category-rank-mode">
+                <option value="score">카테고리 합산 점수 순위</option>
+                <option value="keyword">키워드 검색 순위</option>
+              </select>
+            </label>
           </div>
           <div class="series-picker">
             <label>
