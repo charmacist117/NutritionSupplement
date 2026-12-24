@@ -14,6 +14,7 @@ import { searchHealthProducts } from "./productTypeCatalog.js";
 import { getHealthProductExport, sendHealthProductExport } from "./healthProductExport.js";
 import { fetchFoodsafetyProductDetail } from "./foodsafetyApi.js";
 import { requireAdmin, handleAdminSession } from "./adminAuth.js";
+import { loadNotices } from "../api/notices.js";
 
 const rootDir = normalize(join(fileURLToPath(new URL(".", import.meta.url)), ".."));
 const publicDir = join(rootDir, "public");
@@ -35,6 +36,14 @@ const server = createServer(async (request, response) => {
       return handleAdminSession(request, adapter);
     }
     if (url.pathname.startsWith("/api/") && ["POST", "PUT", "DELETE"].includes(request.method)) requireAdmin(request);
+
+    if (request.method === "GET" && url.pathname === "/api/notices") {
+      try {
+        return sendJson(response, 200, { notices: await loadNotices() });
+      } catch {
+        return sendJson(response, 502, { error: "갱신 기록을 불러오지 못했습니다." });
+      }
+    }
 
     if (request.method === "GET" && url.pathname === "/api/health") {
       const naverCredentialCount = safeNaverCredentialCount();

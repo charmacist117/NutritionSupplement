@@ -46,6 +46,7 @@
         <button class="tab-button" type="button" data-tab="ingredients">건강기능식품 원료</button>
         <button class="tab-button" type="button" data-tab="products">조합 검색</button>
         <button class="tab-button" type="button" data-tab="settings">환경설정</button>
+        <button class="tab-button" type="button" data-tab="notices">공지사항</button>
       </nav>
 
       <div class="tab-view active" data-tab-view="reports">
@@ -518,6 +519,20 @@
         </div>
         <div id="product-detail-tables"></div>
       </dialog>
+
+      <section class="settings-panel tab-view" data-tab-view="notices">
+        <div class="settings-header">
+          <h2>공지사항</h2>
+          <button id="notices-refresh" class="secondary-button" type="button">새로고침</button>
+        </div>
+        <p id="notices-status" class="comparison-status" role="status"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>일시 (한국)</th><th>공지</th><th>결과</th><th>기록</th></tr></thead>
+            <tbody id="notices-body"></tbody>
+          </table>
+        </div>
+      </section>
 
       <section class="settings-panel tab-view" data-tab-view="settings">
         <div class="settings-header">

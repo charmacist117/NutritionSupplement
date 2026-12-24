@@ -64,6 +64,10 @@ try {
       const url = new URL(request.url());
       const json = (body, status = 200) => request.respond({ status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body) });
       if (url.pathname === "/api/health") return json({ naverConfigured: true, blobConfigured: true });
+      if (url.pathname === "/api/notices") return json({ notices: [{
+        title: "건강기능식품 전체 유형 갱신", status: "실패", date: "2026-12-23T23:43:00Z",
+        url: "https://github.com/charmacist117/NutritionSupplement/actions/runs/51466188176"
+      }] });
       if (url.pathname === "/api/keyword-category-mappings") {
         if (request.method() === "POST") {
           posted = JSON.parse(request.postData());
@@ -121,6 +125,10 @@ try {
       await waitForView("mapping", "2026-09");
       await page.reload();
       await waitForView("mapping", "2026-09");
+      await page.click('[data-tab="notices"]');
+      await page.waitForSelector("#notices-body a");
+      assert.match(await page.$eval("#notices-body", (element) => element.textContent), /건강기능식품 전체 유형 갱신\s+실패/);
+      assert.equal(new URL(page.url()).searchParams.get("tab"), "notices");
     } else if (mode === "missing-period") {
       await page.click('#executive-baseline-periods input[data-report-key="2026-08"]');
       await page.click("#executive-pdf-download");

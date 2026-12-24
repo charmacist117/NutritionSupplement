@@ -22,6 +22,10 @@ const saveReportButton = document.querySelector("#save-report-button");
 const downloadButton = document.querySelector("#download-button");
 const tabButtons = [...document.querySelectorAll("[data-tab]")];
 const tabViews = [...document.querySelectorAll("[data-tab-view]")];
+const noticesRefresh = document.querySelector("#notices-refresh");
+const noticesBody = document.querySelector("#notices-body");
+const noticesStatus = document.querySelector("#notices-status");
+noticesRefresh.addEventListener("click", loadNotices);
 const mappingRefreshButton = document.querySelector("#mapping-refresh-button");
 const mappingApplySuggestionsButton = document.querySelector("#mapping-apply-suggestions");
 const mappingSaveButton = document.querySelector("#mapping-save-button");
@@ -746,6 +750,31 @@ async function setActiveTab(tab) {
   if (tab === "comparison") await renderComparisonSheet();
   if (tab === "ingredients" && !ingredientsLoaded) await loadIngredients(1);
   if (tab === "settings") await loadApiSettings();
+  if (tab === "notices") await loadNotices();
+}
+
+async function loadNotices() {
+  if (noticesRefresh.disabled) return;
+  noticesRefresh.disabled = true;
+  noticesStatus.textContent = "최근 갱신 기록을 불러오는 중입니다.";
+  try {
+    const response = await fetch("/api/notices");
+    if (!response.ok) throw new Error("갱신 기록을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
+    const { notices } = await response.json();
+    const format = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" });
+    noticesBody.innerHTML = notices.map((notice) => `
+      <tr>
+        <td>${escapeHtml(format.format(new Date(notice.date)))}</td>
+        <td>${escapeHtml(notice.title)}</td>
+        <td><span class="status-badge ${notice.status === "완료" ? "active" : ""}">${escapeHtml(notice.status)}</span></td>
+        <td><a href="${escapeHtml(notice.url)}" target="_blank" rel="noopener noreferrer">실행 기록</a></td>
+      </tr>`).join("");
+    noticesStatus.textContent = notices.length ? `최근 갱신 기록 ${notices.length}건` : "표시할 공지사항이 없습니다.";
+  } catch (error) {
+    noticesStatus.textContent = error.message;
+  } finally {
+    noticesRefresh.disabled = false;
+  }
 }
 
 async function loadIngredients(page) {
